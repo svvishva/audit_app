@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "binary"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  companyName  String
+  profileImage String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  clients      Client[]
+}
+
+enum ClientStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model Client {
+  id                String         @id @default(uuid())
+  auditorId         String
+  auditor           User           @relation(fields: [auditorId], references: [id])
+  name              String
+  companyName       String
+  email             String         @unique
+  whatsappNumber    String         @unique
+  dueDay            Int // Day of the month (e.g., 5)
+  timezone          String         @default("UTC")
+  reminderFrequency String         @default("DAILY") // SIMPLE, AGGRESSIVE, etc.
+  status            ClientStatus   @default(ACTIVE)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  auditCycles       AuditCycle[]
+  reminderLogs      ReminderLog[]
+}
+
+enum CycleStatus {
+  PENDING
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  OVERDUE
+}
+
+model AuditCycle {
+  id           String        @id @default(uuid())
+  clientId     String
+  client       Client        @relation(fields: [clientId], references: [id])
+  month        DateTime // First day of the month this cycle represents
+  dueDate      DateTime
+  status       CycleStatus   @default(PENDING)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  documents    Document[]
+  reminderLogs ReminderLog[]
+
+  @@unique([clientId, month]) // One cycle per client per month
+}
+
+enum DocumentStatus {
+  PENDING_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+model Document {
+  id           String         @id @default(uuid())
+  auditCycleId String
+  auditCycle   AuditCycle     @relation(fields: [auditCycleId], references: [id])
+  fileName     String
+  fileUrl      String
+  fileType     String
+  uploadedAt   DateTime       @default(now())
+  status       DocumentStatus @default(PENDING_REVIEW)
+}
+
+enum ReminderChannel {
+  WHATSAPP
+  EMAIL
+}
+
+model ReminderLog {
+  id           String          @id @default(uuid())
+  clientId     String
+  client       Client          @relation(fields: [clientId], references: [id])
+  auditCycleId String?
+  auditCycle   AuditCycle?     @relation(fields: [auditCycleId], references: [id])
+  channel      ReminderChannel
+  status       String          @default("SENT") // SENT, FAILED, DELIVERED
+  sentAt       DateTime        @default(now())
+  messageId    String? // External ID from Twilio/Email provider
+}
+
+model Otp {
+  id        String   @id @default(uuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
